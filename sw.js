@@ -1,4 +1,4 @@
-const C='itp-v1.1.9';
+const C='itp-v1.2.0';
 const REQUIRED=['./past.html','./sw.js'];
 const OPTIONAL=['./','./index.html','./manifest.json','./icon.png'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
