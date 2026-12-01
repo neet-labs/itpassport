@@ -7,10 +7,10 @@
 .area-stats{display:grid;gap:10px;margin-top:14px}.area-item{border:1px solid var(--line);border-radius:12px;padding:11px 13px}.area-head{display:flex;justify-content:space-between;gap:8px;align-items:center}.area-track{height:8px;background:#d9e5ea;border-radius:99px;overflow:hidden;margin-top:8px}.area-track>div{height:100%;background:#187b81}.area-muted{font-size:12px;color:var(--muted)}
 .data-figure{overflow-x:auto;margin:12px 0 16px;padding:12px;background:var(--card,#fff);border:1px solid #cbd9df;border-radius:12px}.data-figure table{border-collapse:collapse;width:100%;min-width:290px;font-size:13px}.data-figure th,.data-figure td{border:1px solid #a9bfc9;padding:8px;text-align:left;white-space:normal}.data-figure th{background:#e9f2f4;color:#20323a}.data-figure .sub{display:block;margin-bottom:7px}.data-figure .area-muted{margin-top:7px}</style></head>
 <body><main>
-<header class="top"><a href="./index.html">‹ ホーム</a><span class="sub">NEET LABS · Ver.1.2.0</span></header>
+<header class="top"><a href="./index.html">‹ ホーム</a><span class="sub">NEET LABS · Ver.1.2.1</span></header>
 <h1>ITパスポート 公式過去問</h1><div class="sub">令和8年度・令和7年度 ／ 全200問 ／ オフライン対応</div>
 <section id="setup" class="panel">
-  <div class="section-heading"><h2>演習を始める</h2><span class="pill">Ver.1.2.0</span></div>
+  <div class="section-heading"><h2>演習を始める</h2><span class="pill">Ver.1.2.1</span></div>
   <label for="year">年度</label><select id="year"><option value="all">両年度（200問）</option><option value="8">令和8年度（2026年度）</option><option value="7">令和7年度（2025年度）</option></select>
   <label for="category">分野</label><select id="category"><option value="all">全分野</option><option value="strategy">ストラテジ系（経営）</option><option value="management">マネジメント系（管理）</option><option value="technology">テクノロジ系（技術）</option></select>
   <label for="mode">出題方法</label><select id="mode"><option value="random">ランダム</option><option value="seq">問題番号順</option><option value="due">今日の復習（間隔復習）</option><option value="wrong">直近で間違えた問題</option><option value="weak">不正解・自信が低かった問題</option><option value="bookmarked">★ あとで復習</option><option value="new">未回答の問題</option><option value="text">文章の選択肢がある問題だけ</option><option value="verified">公式原文と照合済みの問題だけ</option></select>
@@ -104,7 +104,24 @@ const LSKEY='itp_official_v2', SESKEY='itp_session_v3', BOOKKEY='itp_bookmarks_v
 const $=id=>document.getElementById(id);
 const LETTERS=['ア','イ','ウ','エ'];
 const safeRead=(key,def)=>{try{const x=JSON.parse(localStorage.getItem(key));return x===null?def:x}catch{return def}};
-const safeWrite=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));return true}catch{const msg='保存できませんでした。回答履歴が残っていない可能性があります。空き容量やプライベートブラウズを確認し、バックアップを保存してください。';$('notice').textContent=msg;const w=$('storageWarning');if(w)w.hidden=false;return false}};
+function warnStorage(){
+ const msg='保存できませんでした。回答履歴が残っていない可能性があります。空き容量やプライベートブラウズを確認し、バックアップを保存してください。';
+ $('notice').textContent=msg;
+ $('storageWarning').hidden=false;
+}
+const safeWrite=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));return true}catch{warnStorage();return false}};
+function readSavedRecords(key){
+ const records=JSON.parse(localStorage.getItem(key));
+ if(records===null)return {};
+ if(typeof records!=='object'||Array.isArray(records))throw Error('保存データの形式が不正です');
+ return records;
+}
+// Keep each read-modify-write together across tabs where Web Locks are available.
+async function withStudyLock(update){
+ if(navigator.locks?.request)return navigator.locks.request('neet-labs-itpassport-study',update);
+ return update();
+}
+let savingAnswer=false;
 let logs=safeRead(LSKEY,{}),session=safeRead(SESKEY,null),bookmarks=safeRead(BOOKKEY,{}),startMs=Date.now(),answerStart=Date.now();
 if(!logs||typeof logs!=='object'||Array.isArray(logs))logs={};
 if(!bookmarks||typeof bookmarks!=='object'||Array.isArray(bookmarks))bookmarks={};
@@ -169,16 +186,40 @@ function show(){if(!session)return home();if(session.pos>=session.queue.length){
  $('choiceNote').textContent=VERIFIED_IDS.has(id)?'選択肢の意味内容は公式冊子と照合済みです（表記を一部正規化）。':(MUSE_IDS.has(id)?'Muse文字起こしの選択肢です。Museの再照合は完了しましたが、独立した最終照合は未完了です。':(sd||OPTIONTEXT[id]?'選択肢は学習用の要約です。公式原文画像と照らし合わせてください。':'この問題は選択肢の文章化が未完了です。公式画像で確認して選んでください。')); const choices=$('choices');choices.replaceChildren();for(let i=0;i<4;i++){let b=document.createElement('button');b.type='button';b.className='choice';let c=document.createElement('span');c.className='letter';c.textContent=LETTERS[i];let t=document.createElement('span');t.className='choice-text';t.textContent=sd?sd.options[i]:(OPTIONTEXT[id]?.[i]||'冊子にある選択肢 '+LETTERS[i]);b.append(c,t);b.addEventListener('click',()=>answer(LETTERS[i]));choices.append(b)}
  $('conf').value='2';$('conf').disabled=!!session.answer;$('confidenceBlock').hidden=!!session.answer;$('result').textContent='';$('result').className='result';$('explain').hidden=true;$('explain').replaceChildren();$('next').hidden=!session.answer;$('skip').hidden=!!session.answer;$('back').disabled=session.pos===0;
  if(session.answer)feedback();answerStart=Date.now();window.scrollTo({top:0,behavior:'instant'});}
-function answer(c){if(!session||session.answer)return;let [y,n]=current(),k=key(y,n),prev=logs[k]||{},isCorrect=c===ANSWERS[y][n-1];logs[k]={...prev,ok:isCorrect,choice:c,attempts:(Number(prev.attempts)||0)+1,updated:new Date().toISOString(),confidence:Number($('conf').value),seconds:Math.max(1,Math.round((Date.now()-answerStart)/1000))};session.answer=c;session.answers[session.pos]=c;safeWrite(LSKEY,logs);safeWrite(SESKEY,session);feedback();document.getElementById('result').scrollIntoView({behavior:'smooth',block:'center'});}
+async function answer(c){
+ if(!session||session.answer||savingAnswer)return;
+ const [y,n]=current(),k=key(y,n);
+ const confidence=Number($('conf').value);
+ const now=Date.now();
+ savingAnswer=true;
+ try{
+  await withStudyLock(()=>{
+   const latest=readSavedRecords(LSKEY);
+   const prev=latest[k]||{};
+   latest[k]={...prev,ok:c===ANSWERS[y][n-1],choice:c,attempts:(Number(prev.attempts)||0)+1,updated:new Date(now).toISOString(),confidence,seconds:Math.max(1,Math.round((now-answerStart)/1000))};
+   localStorage.setItem(LSKEY,JSON.stringify(latest));
+   logs=latest;
+   session.answer=c;
+   session.answers[session.pos]=c;
+   safeWrite(SESKEY,session);
+  });
+  feedback();
+  $('result').scrollIntoView({behavior:'smooth',block:'center'});
+ }catch{
+  warnStorage();
+ }finally{
+  savingAnswer=false;
+ }
+}
 function feedback(){let [y,n]=current(),id=key(y,n),a=ANSWERS[y][n-1],c=session.answer,ok=c===a;
  $('result').className='result '+(ok?'good':'bad');$('result').textContent=(ok?'正解！':'不正解')+'　正答：'+a+'（回答：'+c+'）';const e=EXPL[id];let cont=$('explain');cont.replaceChildren();cont.hidden=false;let wrap=document.createElement('div');wrap.className='explain';let h=document.createElement('h3'),p=document.createElement('p');h.textContent=e?.title||'学習の要点';p.textContent=e?.body||'この問題の詳細解説はまだ収録されていません。公式正答は上に表示しています。解答理由を確認したい場合は、問題番号とともにChatGPTで質問できます。';wrap.append(h,p);
  if(e?.why?.length && e.layout!=='subitems'){let ul=document.createElement('ul');for(let x of e.why){let li=document.createElement('li');li.textContent=x;ul.append(li)}wrap.append(ul)}else if(e?.layout!=='subitems'){let small=document.createElement('p');small.className='area-muted';small.textContent='※この問題の選択肢別解説は未整備です。公式原文・公式正答をあわせて確認してください。';wrap.append(small)}
  cont.append(wrap);$('confidenceBlock').hidden=true;$('conf').disabled=true;$('next').hidden=false;$('skip').hidden=true;
  [...$('choices').children].forEach((b,i)=>{b.disabled=true;if(LETTERS[i]===a)b.classList.add('iscorrect');else if(LETTERS[i]===c)b.classList.add('iswrong')});}
 function next(){if(!session||!session.answer)return;session.pos++;session.answer=session.answers?.[session.pos]||null;safeWrite(SESKEY,session);show()}
-function skip(){if(!session||session.answer)return;session.pos++;session.answer=session.answers?.[session.pos]||null;safeWrite(SESKEY,session);show()}
-function goBack(){if(!session||session.pos===0)return;session.pos--;session.answer=session.answers?.[session.pos]||null;safeWrite(SESKEY,session);show()}
-function serialize(){return {app:'NEET LABS IT Passport',version:'1.2.0',exported:new Date().toISOString(),official:logs,bookmarks}}
+function skip(){if(!session||session.answer||savingAnswer)return;session.pos++;session.answer=session.answers?.[session.pos]||null;safeWrite(SESKEY,session);show()}
+function goBack(){if(!session||session.pos===0||savingAnswer)return;session.pos--;session.answer=session.answers?.[session.pos]||null;safeWrite(SESKEY,session);show()}
+function serialize(){return {app:'NEET LABS IT Passport',version:'1.2.1',exported:new Date().toISOString(),official:logs,bookmarks}}
 function restoreCheck(raw){
  const r=JSON.parse(raw);
  const plain=x=>x&&typeof x==='object'&&!Array.isArray(x);
@@ -199,25 +240,34 @@ function restoreCheck(raw){
  return r;
 }
 $('start').onclick=()=>{let q=prepareQueue();if(!q.length){$('notice').textContent='対象の問題がありません。出題方法や年度・分野を変更してください。';return}if(session&&session.pos<session.queue.length&&!confirm('中断中の演習を終了して新しく始めますか？'))return;session={queue:q,pos:0,answer:null,answers:{},created:new Date().toISOString()};$('notice').textContent='';safeWrite(SESKEY,session);show();};
-$('resume').onclick=show;$('stop').onclick=home;$('next').onclick=next;$('skip').onclick=skip;$('back').onclick=goBack;
+$('resume').onclick=show;$('stop').onclick=()=>{if(!savingAnswer)home()};$('next').onclick=next;$('skip').onclick=skip;$('back').onclick=goBack;
 $('bookmark').onclick=()=>{const c=current();if(!c)return;let id=key(...c);if(bookmarks[id])delete bookmarks[id];else bookmarks[id]=true;safeWrite(BOOKKEY,bookmarks);$('bookmark').textContent=bookmarks[id]?'★ 復習に保存済み':'☆ 復習に保存';};
 $('zoom').onclick=()=>{scrollImage=!scrollImage;$('paperScroll').classList.toggle('zoom',scrollImage);$('zoom').textContent=scrollImage?'縮小して全体表示':'拡大して読む';};
 $('togglePaper').onclick=()=>{let e=$('paperBlock');e.hidden=!e.hidden;$('togglePaper').textContent=e.hidden?'公式原文の画像を表示':'公式原文の画像を閉じる';};
 $('copy').onclick=async()=>{let t=JSON.stringify(serialize(),null,2);try{await navigator.clipboard.writeText(t);alert('学習データをコピーしました')}catch{let e=document.createElement('textarea');e.value=t;document.body.append(e);e.select();try{document.execCommand('copy');alert('コピーしました')}catch{alert('コピーできない場合は「バックアップ保存」を使ってください')}e.remove()}};
 $('download').onclick=()=>{let a=document.createElement('a');const blob=new Blob([JSON.stringify(serialize(),null,2)],{type:'application/json'});a.href=URL.createObjectURL(blob);a.download='itpassport-study-backup.json';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)};
 $('restore').onchange=async(e)=>{const f=e.target.files?.[0];if(!f)return;try{let r=restoreCheck(await f.text());if(!confirm('現在の公式過去問の履歴をバックアップの内容で置き換えます。よろしいですか？'))return;// Imported history belongs to a different point in time; cancel any unfinished quiz.
- const nextLogs=r.official,nextBookmarks=r.bookmarks||{};
-  // Restore atomically: on a storage write failure, roll back all three keys.
-  const oldValues=[LSKEY,BOOKKEY,SESKEY].map(k=>localStorage.getItem(k));
- try{
-  localStorage.setItem(LSKEY,JSON.stringify(nextLogs));
-  localStorage.setItem(BOOKKEY,JSON.stringify(nextBookmarks));
-  localStorage.removeItem(SESKEY);
-  }catch(_){
-   let rollbackOK=true;
-   [LSKEY,BOOKKEY,SESKEY].forEach((k,i)=>{try{if(oldValues[i]===null)localStorage.removeItem(k);else localStorage.setItem(k,oldValues[i]);}catch(_){rollbackOK=false}});
-   throw Error(rollbackOK?'保存できませんでした。元の履歴を維持しました。':'保存に失敗し、元の履歴も復元できませんでした。保存済みバックアップから復元してください。');
-  }
- logs=nextLogs;bookmarks=nextBookmarks;session=null;home();alert('復元しました。中断中の演習は終了しました')}catch(err){alert('読み込めませんでした：'+err.message)}finally{$('restore').value=''}};
+ await withStudyLock(()=>{
+  const nextLogs=r.official,nextBookmarks=r.bookmarks||{};
+   // Restore atomically: on a storage write failure, roll back all three keys.
+   const oldValues=[LSKEY,BOOKKEY,SESKEY].map(k=>localStorage.getItem(k));
+  try{
+   localStorage.setItem(LSKEY,JSON.stringify(nextLogs));
+   localStorage.setItem(BOOKKEY,JSON.stringify(nextBookmarks));
+   localStorage.removeItem(SESKEY);
+   }catch(_){
+    let rollbackOK=true;
+    [LSKEY,BOOKKEY,SESKEY].forEach((k,i)=>{try{if(oldValues[i]===null)localStorage.removeItem(k);else localStorage.setItem(k,oldValues[i]);}catch(_){rollbackOK=false}});
+    throw Error(rollbackOK?'保存できませんでした。元の履歴を維持しました。':'保存に失敗し、元の履歴も復元できませんでした。保存済みバックアップから復元してください。');
+   }
+  logs=nextLogs;bookmarks=nextBookmarks;session=null;
+ });
+ home();alert('復元しました。中断中の演習は終了しました')}catch(err){alert('読み込めませんでした：'+err.message)}finally{$('restore').value=''}};
+window.addEventListener('storage',e=>{
+ if(e.key!==LSKEY&&e.key!==null)return;
+ logs=safeRead(LSKEY,{});
+ if(!logs||typeof logs!=='object'||Array.isArray(logs))logs={};
+ if(!$('score').hidden)stats();
+});
 home();if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script></body></html>
